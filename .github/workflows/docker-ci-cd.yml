@@ -1,18 +1,18 @@
 name: CI/CD - Build & Push Docker Images to Docker Hub
 
-on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - 'docker-compose.yml'
-      - '.github/workflows/**'
-  pull_request:
-    branches:
-      - main
-  workflow_dispatch: # Allows manual trigger from GitHub Actions UI
+# on:
+#   push:
+#     branches:
+#       - main
+#     paths:
+#       - 'backend/**'
+#       - 'frontend/**'
+#       - 'docker-compose.yml'
+#       - '.github/workflows/**'
+#   pull_request:
+#     branches:
+#       - main
+#   workflow_dispatch: # Allows manual trigger from GitHub Actions UI
 
 # Concurrency: Cancel in-flight runs for the same branch if a newer commit arrives
 concurrency:
