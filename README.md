@@ -1,151 +1,144 @@
-# Aarogya — Hospital & Clinical Appointment Platform
+# Aarogya
 
-A production-grade, multi-role healthcare management and clinical appointment platform built with the **MERN + TypeScript** stack, real-time **Socket.IO** notifications, **Razorpay** payment gateway integration, **AWS S3** media/document storage, **PDFKit** prescription generation, **Docker**, and automated **GitHub Actions CI/CD**.
+**Hospital discovery, clinical appointment booking, and OPD management — built for patients, doctors, and hospital teams.**
 
----
-
-## Live Deployment
-
-| Service | Live URL | Description |
-| :--- | :--- | :--- |
-| **Frontend Web App** | https://aarogya-frontend-latest.onrender.com | React + Vite SPA served via Nginx reverse proxy |
-| **Backend API & WebSockets** | https://aarogya-backend-latest.onrender.com | Node.js + Express + Socket.IO REST & Real-Time Gateway |
-| **API Health Check** | https://aarogya-backend-latest.onrender.com/api/health | Live backend readiness probe |
-
-> **Note (Render Free Tier):** Backend services on Render's Free plan spin down after 15 minutes of inactivity. The first request after an idle period may take **30–50 seconds** while the container wakes up and connects to MongoDB Atlas (the frontend Axios client is configured with a 60s timeout to handle cold starts smoothly).
+Aarogya brings the full lifecycle of a clinic visit into one place. Patients can find verified doctors, lock a slot, pay online or at the counter, and download their prescriptions afterward. Doctors can manage their hospital affiliations, daily OPD queues, and leave requests. Hospital admins and platform moderators keep rosters, facilities, and schedules running smoothly — with real-time updates whenever plans change.
 
 ---
 
-## Key Features by Role
+## Quick Navigation
 
-### 1. Patient Portal (`PATIENT`)
-- **Discovery & Search**: Browse verified doctors by specialty, hospital, availability, and ratings, or explore affiliated hospitals.
-- **Appointment Booking & Payments**: Real-time slot locking and booking with **Razorpay Checkout** (Cards/UPI/Netbanking in Test Mode) or pay-at-counter option, plus downloadable HTML consultation receipts.
-- **Priority Rescheduling**: Automated **₹0 fee-waiver** priority rescheduling with real-time WebSocket & persistent notifications whenever an assigned doctor goes on approved leave.
-- **Profile & Medical Records**: Update personal/medical profile details, upload profile avatars (hosted on AWS S3), download e-prescriptions (PDF), and submit verified doctor reviews.
-- **Health Articles**: Read curated clinical articles published by verified doctors.
-
-### 2. Doctor Portal (`DOCTOR`)
-- **Onboarding & Verification**: Multi-step credential verification workflow with document uploads.
-- **Hospital Affiliations**: Discover hospitals and send join requests, manage active hospital schedules, and configure consultation fees.
-- **Schedule & Leave Management**: Define time slots and apply for full-day, partial-day, or multi-day leaves with pre-submission impact checks for booked patients.
-- **Consultation Management & E-Prescriptions**: Manage OPD queues (`CONFIRMED`, `CHECKED_IN`, `IN_PROGRESS`, `COMPLETED`) and generate downloadable PDF prescriptions.
-- **Health Publishing**: Author and publish patient-facing health articles.
-
-### 3. Hospital Admin Portal (`HOSPITAL_ADMIN`)
-- **Facility & Verification Management**: Complete hospital admin verification and manage hospital profiles/galleries.
-- **Doctor Roster & Join Requests**: Review, approve, or reject doctor affiliation requests.
-- **Leave Governance**: Review doctor leave requests; approving leave automatically flags impacted appointments (`RESCHEDULE_REQUIRED`) and triggers real-time patient notifications.
-- **Appointment Oversight**: View and manage hospital-wide appointments and consultation details.
-
-### 4. Super Admin Portal (`SUPER_ADMIN`)
-- **Platform Governance**: System-wide dashboard KPIs and end-to-end verification approval queues for hospitals, hospital admins, and doctors.
+- [Live App](#live-app)
+- [How Different People Use Aarogya](#how-different-people-use-aarogya)
+- [How It Works Under the Hood](#how-it-works-under-the-hood)
+- [Tech Stack](#tech-stack)
+- [Repository Layout](#repository-layout)
+- [Running Locally (Node.js)](#running-locally-nodejs)
+- [Running with Docker Compose](#running-with-docker-compose)
+- [CI/CD & Cloud Deployment](#cicd--cloud-deployment)
+- [API Routes at a Glance](#api-routes-at-a-glance)
 
 ---
 
-## System Architecture
+## Live App
+
+If you want to explore the deployed app right away:
+
+- **Web App:** https://aarogya-frontend-latest.onrender.com
+- **API & WebSockets:** https://aarogya-backend-latest.onrender.com
+- **Health Probe:** https://aarogya-backend-latest.onrender.com/api/health
+
+> **Heads up on cold starts:** The backend runs on Render's Free plan, which puts the server to sleep after 15 minutes of inactivity. If you haven't opened it in a while, the very first request may take **30–50 seconds** to wake up and reconnect to MongoDB Atlas. The frontend is configured with a 60-second request timeout so it waits patiently instead of failing immediately.
+
+---
+
+## How Different People Use Aarogya
+
+Rather than treating every user the same, Aarogya gives each role its own workspace:
+
+### 1. Patients (`PATIENT`)
+- **Find the right care:** Search verified doctors by specialty, hospital affiliation, ratings, and open time slots, or browse partner hospitals directly.
+- **Book without double-booking:** Slots are locked during booking so two people don't grab the same appointment. Pay online via **Razorpay** (Cards, UPI, or Netbanking in Test Mode) or choose pay-at-counter, and download an HTML consultation receipt anytime.
+- **No headaches when a doctor is away:** If your doctor goes on approved leave, Aarogya notifies you in real time via WebSockets and gives you **₹0 fee-waiver priority rescheduling**.
+- **Keep records in one spot:** Manage your medical profile, upload a profile photo (stored in AWS S3), download **PDF e-prescriptions** after visits, leave verified reviews, and read health articles written by verified doctors.
+
+### 2. Doctors (`DOCTOR`)
+- **One-time verification:** Submit credentials and verification documents through a guided onboarding flow.
+- **Work across hospitals:** Request to join hospitals, set your consultation fees, and maintain schedules per facility.
+- **Leave requests with impact visibility:** Before submitting full-day, partial-day, or multi-day leave, see which booked appointments will be affected.
+- **Run the OPD & write prescriptions:** Move patients smoothly through consultation stages (`CONFIRMED` → `CHECKED_IN` → `IN_PROGRESS` → `COMPLETED`), generate downloadable PDF prescriptions, and publish health articles for patients.
+
+### 3. Hospital Admins (`HOSPITAL_ADMIN`)
+- **Manage your facility:** Complete hospital verification and keep facility profiles and photo galleries up to date.
+- **Approve your medical roster:** Review incoming affiliation requests from doctors and manage active hospital staff.
+- **Handle leave cleanly:** Review doctor leave requests; approving a leave automatically flags impacted appointments (`RESCHEDULE_REQUIRED`) and alerts affected patients immediately.
+- **Track appointments:** Keep an eye on hospital-wide bookings and consultation progress.
+
+### 4. Super Admins (`SUPER_ADMIN`)
+- **Platform trust & oversight:** Monitor platform-wide KPIs and review verification queues for hospitals, hospital admins, and doctors before they go live.
+
+---
+
+## How It Works Under the Hood
+
+In production, the React app is served by an Nginx container that also acts as a reverse proxy for `/api/*` and `/socket.io/*` traffic heading to the Node/Express backend.
 
 ```mermaid
 flowchart LR
-    User["Browser / Client"] -->|HTTPS :443| FE["Frontend Container\n(Nginx 1.27 Alpine + React SPA)"]
-    FE -->|"/api/* & /socket.io/*\n(Reverse Proxy)"| BE["Backend Container\n(Node.js 20 + Express + Socket.IO)"]
-    BE -->|Mongoose ODM| Atlas[("MongoDB Atlas\nCloud Cluster")]
-    BE -->|"@aws-sdk/client-s3"| S3[("AWS S3\nAvatars & Prescriptions")]
-    User -.->|Checkout Modal| RZP["Razorpay Gateway"]
-    BE -->|Order & Signature Verify| RZP
+    User["Browser"] -->|HTTPS| FE["Frontend (Nginx + React SPA)"]
+    FE -->|"/api/* & /socket.io/*"| BE["Backend (Node.js + Express + Socket.IO)"]
+    BE -->|Mongoose| Atlas[("MongoDB Atlas")]
+    BE -->|S3 SDK| S3[("AWS S3 (Avatars, Docs & PDFs)")]
+    User -.->|Checkout| RZP["Razorpay"]
+    BE -->|Orders & Verification| RZP
 ```
 
 ---
 
 ## Tech Stack
 
-### Frontend
-- **Core**: React 19, TypeScript, Vite 8
-- **Styling & UI**: Tailwind CSS v4, Base UI, Lucide React, Inter (`@fontsource-variable/inter`)
-- **State & Networking**: Zustand, Axios (`60s` timeout + JWT interceptor), Socket.IO Client
-- **Routing**: React Router v7
-
-### Backend
-- **Runtime & Framework**: Node.js 20 LTS, Express 4, TypeScript (`NodeNext`)
-- **Database**: MongoDB Atlas with Mongoose 8 (adaptive DNS resolution with local dev fallback)
-- **Real-Time & Scheduling**: Socket.IO 4 (JWT-authenticated rooms), `node-cron`
-- **Security & Middleware**: Helmet, CORS, `express-rate-limit` (proxy-aware with `trust proxy`), JWT (`jsonwebtoken`), `bcryptjs`, Multer
-- **Integrations**: Razorpay SDK (HMAC SHA-256 signature verification), AWS S3 (`@aws-sdk/client-s3`), PDFKit
-
-### DevOps & Deployment
-- **Containerization**: Multi-stage Dockerfiles (`node:20-alpine`, `nginx:1.27-alpine`) & Docker Compose
-- **CI/CD**: GitHub Actions (`.github/workflows/docker-ci-cd.yml`) building and pushing multi-tagged images (`latest`, `sha-<commit>`) to Docker Hub with GHA layer caching
-- **Cloud Hosting**: Render (Docker Web Services) + MongoDB Atlas
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Base UI, Lucide Icons, React Router v7, Zustand, Axios, and Socket.IO Client.
+- **Backend:** Node.js 20, Express 4, TypeScript (`NodeNext`), Mongoose 8 (MongoDB Atlas with adaptive DNS fallback), Socket.IO 4, and `node-cron`.
+- **Security & Integrations:** Helmet, CORS, proxy-aware `express-rate-limit`, JWT (`jsonwebtoken`), `bcryptjs`, Multer, Razorpay SDK (HMAC SHA-256 verification), AWS S3 (`@aws-sdk/client-s3`), and PDFKit.
+- **Containers & Hosting:** Multi-stage Dockerfiles (`node:20-alpine` and `nginx:1.27-alpine`), Docker Compose, GitHub Actions, and Render.
 
 ---
 
-## Project Structure
+## Repository Layout
 
 ```text
 Aarogya/
-├── .github/
-│   └── workflows/
-│       └── docker-ci-cd.yml      # GitHub Actions CI/CD pipeline to Docker Hub
-├── backend/
-│   ├── src/
-│   │   ├── config/               # MongoDB Atlas connection (adaptive DNS) & Razorpay config
-│   │   ├── constants/            # Shared enums (roles, appointment/leave/payment statuses)
-│   │   ├── controllers/          # Business logic for all modules
-│   │   ├── middleware/           # Auth, error handler, rate limiters, Multer upload filters
-│   │   ├── models/               # Mongoose schemas (User, Patient, Doctor, Hospital, etc.)
-│   │   ├── routes/               # Express route definitions mounted under /api/*
-│   │   ├── scripts/              # Database seeders (Super Admin, Hospitals)
-│   │   ├── services/             # Socket.IO, Cron jobs, Doctor Leave, PDF prescriptions
-│   │   ├── utils/                # ApiError, ApiResponse, JWT helpers, S3 utility
-│   │   └── server.ts             # Express + HTTP + Socket.IO entry point
-│   ├── Dockerfile                # Multi-stage Node 20 Alpine production image
-│   ├── .dockerignore
-│   ├── .env.example
-│   ├── package.json
-│   └── tsconfig.json
-├── frontend/
-│   ├── src/
-│   │   ├── assets/               # Static images & branding assets
-│   │   ├── components/           # Role-based UI components (landing, patient, doctor, admins)
-│   │   ├── pages/                # Route pages for all 4 portals + auth + landing
-│   │   ├── services/             # Axios API client, domain services & Socket.IO service
-│   │   ├── store/                # Zustand auth & app state stores
-│   │   └── utils/                # Razorpay script loader & UI helpers
-│   ├── Dockerfile                # Multi-stage Vite build -> Nginx 1.27 Alpine runtime
-│   ├── nginx.conf                # SPA routing fallback + dynamic /api & /socket.io proxy
-│   ├── .dockerignore
-│   ├── .env.example
-│   ├── package.json
-│   └── vite.config.ts
-├── docker-compose.yml            # Local full-stack orchestration connected to MongoDB Atlas
-├── .env.example                  # Root Docker Compose environment template
-└── README.md
+├── .github/workflows/   # Docker CI/CD workflow for GitHub Actions
+├── backend/             # Express + TypeScript API, Socket.IO, cron jobs & models
+│   └── src/
+│       ├── config/      # Database & Razorpay configuration
+│       ├── constants/   # Shared roles and status enums
+│       ├── controllers/ # Route handlers for every portal & feature
+│       ├── middleware/  # Auth guards, error handler, rate limits & uploads
+│       ├── models/      # Mongoose schemas
+│       ├── routes/      # REST route definitions mounted under /api/*
+│       ├── scripts/     # Seeders for Super Admin and sample hospitals
+│       ├── services/    # Socket.IO, cron jobs, leave workflows & PDF generation
+│       └── utils/       # API response/error helpers, JWT & S3 utilities
+├── frontend/            # React + TypeScript SPA & Nginx production config
+│   └── src/
+│       ├── assets/      # Images and branding assets
+│       ├── components/  # Role-specific UI components
+│       ├── pages/       # Portal pages, auth flows & landing page
+│       ├── services/    # API clients and Socket.IO wrapper
+│       ├── store/       # Zustand state stores
+│       └── utils/       # Razorpay loader & UI helpers
+├── docker-compose.yml   # Run frontend + backend containers together locally
+└── .env.example         # Root environment template for Docker Compose
 ```
 
 ---
 
-## Getting Started (Local Development)
+## Running Locally (Node.js)
 
-### Prerequisites
-- **Node.js** `v20+` and `npm`
-- **MongoDB Atlas** cluster connection string
-- **AWS S3** bucket & IAM credentials (for avatars, verification docs, and PDFs)
-- **Razorpay** API Test/Live credentials
+### What You'll Need
+- **Node.js v20+** and `npm`
+- A **MongoDB Atlas** connection string
+- An **AWS S3** bucket and IAM credentials (for avatars, verification uploads, and PDFs)
+- **Razorpay** API credentials (Test Mode works out of the box)
 
-### 1. Clone the Repository
+### Step 1: Clone the Repo
+
 ```bash
-git clone https://github.com/Ravi024tiwari/Aarogya.git
+git clone https://github.com/PrinsuCodes/Aarogya.git
 cd Aarogya
 ```
 
-### 2. Backend Setup
+### Step 2: Set Up and Start the Backend
+
 ```bash
 cd backend
 npm install
 cp .env.example .env
 ```
 
-Update `backend/.env` with your credentials:
+Open `backend/.env` and fill in your credentials:
+
 ```env
 PORT=5000
 NODE_ENV=development
@@ -162,109 +155,118 @@ RAZORPAY_KEY_ID=<your_razorpay_key_id>
 RAZORPAY_KEY_SECRET=<your_razorpay_key_secret>
 ```
 
-Start the backend server in watch mode:
+> **Tip:** If your local network or ISP has trouble resolving `mongodb+srv://` SRV records, you can uncomment `CUSTOM_DNS_SERVERS=8.8.8.8,1.1.1.1` in `backend/.env`.
+
+Start the API server in development mode:
+
 ```bash
 npm run dev
 ```
 
-*(Optional)* Seed initial Super Admin or sample hospitals:
+*(Optional)* Seed a Super Admin account and sample hospitals if you're starting with an empty database:
+
 ```bash
 npm run admin
 npm run seed:hospitals
 ```
 
-### 3. Frontend Setup
-Open a new terminal:
+### Step 3: Set Up and Start the Frontend
+
+In a separate terminal from the project root:
+
 ```bash
 cd frontend
 npm install
 cp .env.example .env
 ```
 
-Update `frontend/.env` for local Vite dev:
+Update `frontend/.env` to point to your local backend:
+
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
 VITE_RAZORPAY_KEY_ID=<your_razorpay_key_id>
 ```
 
-Start the frontend dev server:
+Start Vite:
+
 ```bash
 npm run dev
 ```
 
-Open **`http://localhost:5173`** in your browser.
+Visit **`http://localhost:5173`** in your browser.
 
 ---
 
 ## Running with Docker Compose
 
-You can build and run both services locally inside production-grade containers while storing all data in your **MongoDB Atlas Cloud Cluster**:
+Prefer running everything inside production-style containers instead of two separate dev servers?
 
-1. Ensure [`backend/.env`](backend/.env) is configured with your MongoDB Atlas, AWS S3, JWT, and Razorpay credentials.
-2. Build and launch the containers from the project root:
+1. Make sure [`backend/.env`](backend/.env) is filled out with your MongoDB Atlas, AWS S3, JWT, and Razorpay keys.
+2. From the project root, build and start both services:
 
 ```bash
-# Build local images (uses pull_policy: build)
 docker-compose build
-
-# Start frontend (port 80) and backend (port 5000) in detached mode
 docker-compose up -d
-
-# Follow live logs
-docker-compose logs -f
 ```
 
-3. Access the containerized app:
-   - **Web Application**: `http://localhost`
-   - **Backend Health Check**: `http://localhost:5000/api/health`
+Once running:
+- **App:** `http://localhost`
+- **API Health Check:** `http://localhost:5000/api/health`
 
-To stop the containers:
+Useful commands while developing with Docker:
+
 ```bash
+# Watch container logs
+docker-compose logs -f
+
+# Stop and remove containers
 docker-compose down
 ```
 
 ---
 
-## CI/CD & Cloud Deployment (GitHub Actions + Render)
+## CI/CD & Cloud Deployment
 
-### Automated Docker Hub Pipeline
-Pushes to `main` touching `backend/**`, `frontend/**`, `docker-compose.yml`, or `.github/workflows/**` trigger [`.github/workflows/docker-ci-cd.yml`](.github/workflows/docker-ci-cd.yml), which builds both images in parallel and pushes them to Docker Hub.
+### GitHub Actions → Docker Hub
+The workflow in [`.github/workflows/docker-ci-cd.yml`](.github/workflows/docker-ci-cd.yml) builds both the backend and frontend Docker images in parallel and pushes them to Docker Hub (`latest`, branch/tag refs, and `sha-<commit>`).
 
-Configure the following **GitHub Repository Secrets** (`Settings ➔ Secrets and variables ➔ Actions`):
+*(Note: Automatic `push`/`pull_request` triggers in that workflow are currently commented out so builds don't fire unexpectedly until deployment is active — uncomment the `on:` block when you're ready to enable automated runs.)*
+
+Required **GitHub Repository Secrets** (`Settings → Secrets and variables → Actions`):
 - `DOCKERHUB_USERNAME` — Your Docker Hub username
 - `DOCKERHUB_TOKEN` — Docker Hub Personal Access Token (`Read & Write`)
-- `VITE_RAZORPAY_KEY_ID` *(optional)* — Public Razorpay key baked into the frontend bundle
+- `VITE_RAZORPAY_KEY_ID` *(optional)* — Public Razorpay key baked into the frontend build
 
 ### Deploying on Render
-1. **Backend Web Service (`aarogya-backend-latest`)**:
-   - **Source**: Existing Image ➔ `docker.io/<your-username>/aarogya-backend:latest`
-   - **Health Check Path**: `/api/health`
-   - **Environment Variables**: `NODE_ENV=production`, `PORT=5000`, `CLIENT_URL=https://aarogya-frontend-latest.onrender.com`, `MONGODB_URI`, `JWT_SECRET`, `AWS_*`, `RAZORPAY_*`
-2. **Frontend Web Service (`aarogya-frontend-latest`)**:
-   - **Source**: Existing Image ➔ `docker.io/<your-username>/aarogya-frontend:latest`
-   - **Environment Variable**: `VITE_API_BASE_URL=https://aarogya-backend-latest.onrender.com/api`
-   - At container startup, Nginx dynamically resolves the upstream backend URL and proxies `/api/*` and `/socket.io/*` seamlessly with SSL SNI enabled.
+1. **Backend Web Service (`aarogya-backend-latest`)**
+   - **Image:** `docker.io/<your-username>/aarogya-backend:latest`
+   - **Health Check Path:** `/api/health`
+   - **Env Vars:** `NODE_ENV=production`, `PORT=5000`, `CLIENT_URL=https://aarogya-frontend-latest.onrender.com`, `MONGODB_URI`, `JWT_SECRET`, `AWS_*`, `RAZORPAY_*`
+2. **Frontend Web Service (`aarogya-frontend-latest`)**
+   - **Image:** `docker.io/<your-username>/aarogya-frontend:latest`
+   - **Env Var:** `VITE_API_BASE_URL=https://aarogya-backend-latest.onrender.com/api`
+   - On startup, Nginx resolves the upstream API URL and proxies `/api/*` and `/socket.io/*` automatically.
 
 ---
 
-## API Overview
+## API Routes at a Glance
 
-All backend routes are mounted under `/api`:
+All backend endpoints are mounted under `/api`:
 
-| Prefix | Responsibility |
+| Prefix | What It Handles |
 | :--- | :--- |
-| `/api/health` | Service health and uptime check |
-| `/api/auth` | Registration, login, token & session management |
-| `/api/profile` | Patient, doctor, and hospital-admin profile updates |
-| `/api/users` | User avatar & account utilities |
-| `/api/patients` | Patient dashboard, medical records & prescriptions |
-| `/api/doctors` / `/api/doctor` | Doctor discovery, schedules, slots & leave requests |
-| `/api/hospitals` | Public hospital search & details |
-| `/api/appointments` | Slot locking, Razorpay booking, verification & rescheduling |
-| `/api/reviews` | Patient ratings & verified appointment reviews |
-| `/api/hospital-admin` | Hospital onboarding, doctor join approvals & leave approvals |
-| `/api/admin` | Super Admin platform verification & management |
-| `/api/notifications` | Real-time & persistent user notifications |
+| `/api/health` | Service health check |
+| `/api/auth` | Registration, login, and session/token handling |
+| `/api/profile` | Profile updates for patients, doctors, and hospital admins |
+| `/api/users` | Account utilities and avatar updates |
+| `/api/patients` | Patient dashboard, medical records, and prescriptions |
+| `/api/doctors` / `/api/doctor` | Doctor discovery, schedules, available slots, and leave requests |
+| `/api/hospitals` | Public hospital search and hospital details |
+| `/api/appointments` | Slot locking, Razorpay booking, verification, and rescheduling |
+| `/api/reviews` | Ratings and verified patient reviews |
+| `/api/hospital-admin` | Hospital onboarding, doctor join approvals, and leave approvals |
+| `/api/admin` | Super Admin verification queues and platform management |
+| `/api/notifications` | Real-time and persistent notifications |
 | `/api/articles` | Clinical health articles |
 | `/api/upload` | AWS S3 file upload endpoints |
 
@@ -272,4 +274,4 @@ All backend routes are mounted under `/api`:
 
 ## License
 
-This project is developed for the **Aarogya** healthcare platform.
+Built for the **Aarogya** healthcare platform.
